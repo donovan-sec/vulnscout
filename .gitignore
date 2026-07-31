@@ -47,3 +47,10 @@ secrets.json
 # Test artifacts
 *.core
 core.*
+
+# Local Claude Code config
+.claude/
+
+# SQLite journal files
+*.db-shm
+*.db-wal
