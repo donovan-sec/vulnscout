@@ -1,2 +1,4 @@
-mcp
+# 1.30.0 fixes the mcp CVEs in 1.28.x. Stay below 2: mcp 2 renamed FastMCP
+# and this server still imports mcp.server.fastmcp.FastMCP.
+mcp>=1.30.0,<2
 httpx
