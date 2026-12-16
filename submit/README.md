@@ -2,7 +2,7 @@
 
 An MCP server that connects your AI assistant to HackerOne. It pulls your bug bounty history, program scopes, and report details into a local SQLite database, then exposes tools that let any MCP-compatible client (Claude Desktop, Claude Code, etc.) search, analyze, and build on your past work.
 
-It also ships with a **pre-built database of 3,600+ publicly disclosed bounty-awarded reports** from the HackerOne community — full vulnerability write-ups, weakness types, and bounty amounts. The AI uses both your personal data and public knowledge to generate attack briefings.
+Public disclosed-report tools search a local SQLite file, `disclosed_reports.db`. This repo does not ship that database. `server.py` creates an empty schema the first time those tools run, and the file is gitignored.
 
 The primary tool, `hack(handle)`, generates a full hacking session briefing in a single call: fresh scope from the API, your past findings, public disclosures for that program, weakness patterns, untouched assets, and suggested attack vectors — all formatted as actionable instructions that put the AI in offensive mode.
 
@@ -64,7 +64,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-The public disclosed reports database (`disclosed_reports.db`) is included in the repo — no extra setup needed.
+`disclosed_reports.db` is not in the repo. The server creates it, empty, the first time a disclosed-report tool runs.
 
 ## Connecting to Claude
 
@@ -148,7 +148,7 @@ These query your personal data (`h1_data.db`). No API calls, instant results.
 
 ### Public Disclosed Reports
 
-These query the pre-built database of 3,600+ bounty-awarded public disclosures (`disclosed_reports.db`).
+These query the local `disclosed_reports.db`. A fresh database is empty until reports are loaded into it.
 
 | Tool | Description |
 |------|-------------|
@@ -169,7 +169,7 @@ These query the pre-built database of 3,600+ bounty-awarded public disclosures (
 server.py              MCP server
 hack_instructions.md   Attack briefing instructions (loaded by hack())
 h1_data.db             Your personal reports, programs, scopes (auto-created, gitignored)
-disclosed_reports.db   3,600+ public disclosed bounty reports (ships with repo)
+disclosed_reports.db   Local public-report cache (created on first use, gitignored)
 requirements.txt       Python dependencies (mcp, httpx)
 ```
 
@@ -178,17 +178,13 @@ requirements.txt       Python dependencies (mcp, httpx)
 | Database | Contains | Source |
 |----------|----------|--------|
 | `h1_data.db` | Your personal reports, programs, scopes, attachments | HackerOne API (your account) |
-| `disclosed_reports.db` | Public disclosed reports that paid a bounty | Pre-built, ships with repo |
+| `disclosed_reports.db` | Public disclosed reports, when you have loaded them | Created empty on first use, gitignored |
 
 The AI knows the difference. Your personal tools (`search_reports`, `get_report`) query your data. Public tools (`search_disclosed_reports`, `get_disclosed_report`) query community data. `hack()` uses both.
 
 ### Public Reports Database
 
-The `disclosed_reports.db` contains publicly disclosed HackerOne reports that:
-- Paid a bounty
-- Have actual vulnerability write-ups (redacted/empty reports are excluded)
-
-Each report includes: title, vulnerability details, weakness type, program, asset, CVEs, and bounty amount (when available).
+`disclosed_reports.db` is a local cache with this schema: title, vulnerability details, weakness type, program, asset, CVEs, and bounty amount. It is not populated by this repository. Search tools return no rows until something writes reports into that file.
 
 ## Author
 

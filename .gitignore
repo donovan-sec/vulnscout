@@ -54,3 +54,6 @@ core.*
 # SQLite journal files
 *.db-shm
 *.db-wal
+
+# Created on first use by submit/server.py. Not a shipped dataset.
+submit/disclosed_reports.db
