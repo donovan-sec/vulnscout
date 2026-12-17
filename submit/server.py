@@ -86,39 +86,70 @@ def _init_db():
     conn.close()
 
 
-def _get_disclosed_db() -> sqlite3.Connection:
+def _connect_disclosed_db() -> sqlite3.Connection:
     conn = sqlite3.connect(DISCLOSED_DB_FILE)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     return conn
 
 
-def _init_disclosed_db():
-    conn = _get_disclosed_db()
-    conn.executescript("""
-        CREATE TABLE IF NOT EXISTS disclosed_reports (
-            id INTEGER PRIMARY KEY,
-            title TEXT,
-            vulnerability_information TEXT,
-            weakness_name TEXT,
-            program_handle TEXT,
-            asset_identifier TEXT,
-            asset_type TEXT,
-            cve_ids TEXT,
-            bounty_amount REAL
-        );
-        CREATE INDEX IF NOT EXISTS idx_disclosed_program ON disclosed_reports(program_handle);
-        CREATE INDEX IF NOT EXISTS idx_disclosed_weakness ON disclosed_reports(weakness_name);
-    """)
-    conn.execute("""
-        CREATE VIRTUAL TABLE IF NOT EXISTS disclosed_reports_fts USING fts5(
-            title, vulnerability_information,
-            content='disclosed_reports',
-            content_rowid='id'
-        )
-    """)
-    conn.commit()
-    conn.close()
+_disclosed_ready = False
+
+
+def _ensure_disclosed_db() -> None:
+    """Create the disclosed-reports schema on first use, not at import."""
+    global _disclosed_ready
+    if _disclosed_ready:
+        return
+    conn = _connect_disclosed_db()
+    try:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS disclosed_reports (
+                id INTEGER PRIMARY KEY,
+                title TEXT,
+                vulnerability_information TEXT,
+                weakness_name TEXT,
+                program_handle TEXT,
+                asset_identifier TEXT,
+                asset_type TEXT,
+                cve_ids TEXT,
+                bounty_amount REAL
+            );
+            CREATE INDEX IF NOT EXISTS idx_disclosed_program ON disclosed_reports(program_handle);
+            CREATE INDEX IF NOT EXISTS idx_disclosed_weakness ON disclosed_reports(weakness_name);
+        """)
+        conn.execute("""
+            CREATE VIRTUAL TABLE IF NOT EXISTS disclosed_reports_fts USING fts5(
+                title, vulnerability_information,
+                content='disclosed_reports',
+                content_rowid='id'
+            )
+        """)
+        conn.commit()
+    finally:
+        conn.close()
+    _disclosed_ready = True
+
+
+def _get_disclosed_db() -> sqlite3.Connection:
+    _ensure_disclosed_db()
+    return _connect_disclosed_db()
+
+
+def _fts_or_query(text: str) -> str | None:
+    """Turn free text into an FTS5 OR query.
+
+    MATCH treats unquoted AND/OR/NOT as operators, so a title like
+    "AND-based SQL injection" is a syntax error unless each token is quoted.
+    """
+    tokens = [
+        token
+        for token in "".join(c if c.isalnum() else " " for c in text).split()
+        if len(token) > 2
+    ]
+    if not tokens:
+        return None
+    return " OR ".join('"' + token.replace('"', '""') + '"' for token in tokens[:8])
 
 
 def _migrate_json():
@@ -173,9 +204,10 @@ def _migrate_json():
     os.rename(JSON_FILE, JSON_FILE + ".bak")
 
 
-# Initialize on import
+# Personal HackerOne cache is created on import. The disclosed-reports
+# database is created on first query so importing this module does not
+# read or write submit/disclosed_reports.db.
 _init_db()
-_init_disclosed_db()
 _migrate_json()
 
 
@@ -652,8 +684,9 @@ async def search_disclosed_reports(
         limit: Max results (default 20)
     """
     conn = _get_disclosed_db()
+    match_query = _fts_or_query(query) if query else None
 
-    if query:
+    if match_query:
         # FTS5 search, optionally filtered
         conditions = []
         params = []
@@ -666,7 +699,7 @@ async def search_disclosed_reports(
             params.append(f"%{weakness}%")
 
         where_extra = (" AND " + " AND ".join(conditions)) if conditions else ""
-        params = [query] + params + [limit]
+        params = [match_query] + params + [limit]
 
         rows = conn.execute(f"""
             SELECT d.*, rank FROM disclosed_reports_fts fts
@@ -820,7 +853,10 @@ async def hack(handle: str) -> str:
     # 7. Untouched scope
     untouched = []
     for s in bounty_scopes:
-        ident = s["asset_identifier"].lower()
+        ident = s["asset_identifier"]
+        if not isinstance(ident, str) or not ident:
+            continue
+        ident = ident.lower()
         mentioned = any(ident in r["title"].lower() for r in program_reports if r["title"])
         if not mentioned:
             untouched.append(s)

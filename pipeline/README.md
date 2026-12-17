@@ -18,7 +18,7 @@ core/.venv/bin/strix --target-list targets.txt
 
 `recon/` → `core/`, content-discovery pass. Runs [cariddi](https://github.com/edoardottt/cariddi) against `recon-to-targets.ts`'s **already scope-checked** output, hunting for secrets/juicy endpoints/errors/info-leaks before Strix spends agent time on active exploitation. A leaked API key found here is already a disclosable finding on its own; a URL with errors/info matches but no secrets gets bucketed as a Strix follow-up candidate at URL granularity, not just domain.
 
-**External dependency, managed not vendored.** cariddi is GPL-3.0 — installed by `install.sh` as a pinned binary (`go install .../cariddi@v1.4.6`, not `@latest`) and invoked here via subprocess only. Nothing from cariddi is vendored or linked into this repo's own code, so `vulnscout`'s own codebase stays Apache-2.0-clean. Bump the pinned version deliberately (a schema change in a newer release would silently break the JSONL parsing here) — see `install.sh`'s `CARIDDI_VERSION`.
+**External dependency, managed not vendored.** cariddi is GPL-3.0 — installed by `install.sh` as a pinned binary (`go install .../cariddi@v1.4.6`, not `@latest`) and invoked here via subprocess only. Nothing from cariddi is vendored or linked into this repo. `core/` stays Apache 2.0; original work in this repo is MIT (see the root `LICENSE`). Bump the pinned version deliberately (a schema change in a newer release would silently break the JSONL parsing here) — see `install.sh`'s `CARIDDI_VERSION`.
 
 **Behavior worth knowing before pointing this at anything** (both intentional cariddi design choices, not bugs, confirmed by reading `pkg/crawler/colly.go`): it **ignores robots.txt unconditionally** (no flag to change it) and **skips TLS certificate verification unconditionally**. Standard for a pentesting crawler, but only run this against explicitly authorized scope — same rule as `core/`. It does respect a `DomainGlob` restriction to the target's own host, so it won't wander off to arbitrary externally-linked sites.
 
@@ -41,7 +41,7 @@ core/.venv/bin/strix --target-list targets.txt --instruction-file instructions.m
 
 ## `on_finding.py`
 
-`core/` → `submit/`, post-scan. Strix has no external callback API (`vulnerability_found_callback` is wired internally to its own CLI display), so this reads the stable on-disk artifact Strix writes during every scan instead: `strix_runs/<run_name>/vulnerabilities.json`. For each finding, cross-references h1-brain's disclosed-reports dataset (FTS5 search) for similar past write-ups — calibrates severity/style expectations before you write the real report.
+`core/` → `submit/`, post-scan. Strix has no external callback API (`vulnerability_found_callback` is wired internally to its own CLI display), so this reads the stable on-disk artifact Strix writes during every scan instead: `strix_runs/<run_name>/vulnerabilities.json`. For each finding, cross-references the local disclosed-reports database (`submit/disclosed_reports.db`, created on first use by `submit/server.py`, not shipped in the repo) for similar past write-ups.
 
 Does not file anything anywhere — h1-brain has no HackerOne write path (see VS-3).
 

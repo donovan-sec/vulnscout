@@ -4,5 +4,6 @@ __pycache__/
 h1_data.db
 h1_data.json
 h1_data.json.bak
+disclosed_reports.db
 .DS_Store
 .env

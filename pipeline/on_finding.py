@@ -11,11 +11,11 @@ strix_runs/<run_name>/vulnerabilities.json (a JSON array of report dicts,
 written atomically on every new finding -- see write_vulnerabilities() in
 core/strix/report/writer.py).
 
-For each confirmed finding, cross-references h1-brain's local disclosed-
-reports dataset (submit/disclosed_reports.db, FTS5-searchable) for
-similar past write-ups on the same program -- calibrates severity/style
-expectations before you write the real report. This does not file
-anything; h1-brain has no write path to HackerOne (see VS-3 backlog).
+For each confirmed finding, cross-references the local disclosed-reports
+database (submit/disclosed_reports.db, created on first use by
+submit/server.py and not shipped in this repo) for similar past
+write-ups on the same program. This does not file anything; h1-brain
+has no write path to HackerOne.
 
 Usage:
     core/.venv/bin/python pipeline/on_finding.py <run_name> [--program <handle>]
@@ -114,8 +114,8 @@ def main() -> None:
 
     if not DISCLOSED_DB.exists():
         raise SystemExit(
-            f"{DISCLOSED_DB} not found. h1-brain's disclosed-reports dataset is required "
-            f"for this script -- see submit/README.md."
+            f"{DISCLOSED_DB} not found. submit/server.py creates this database on the "
+            f"first disclosed-report query. It is not shipped in the repo. See submit/README.md."
         )
 
     findings = load_vulnerabilities(run_dir)
